@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solana Wallet Tracker</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d1117;--card:#161b22;--border:#30363d;--text:#c9d1d9;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--yellow:#d29922;--purple:#bc8cff;
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+.container{max-width:900px;margin:0 auto;padding:20px}
+header{text-align:center;padding:30px 0;border-bottom:1px solid var(--border);margin-bottom:30px}
+header h1{font-size:28px;background:linear-gradient(135deg,var(--accent),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+header p{color:#8b949e;margin-top:8px}
+.input-section{display:flex;gap:10px;margin-bottom:30px}
+input[type=text]{flex:1;padding:12px 16px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:14px;outline:none}
+input[type=text]:focus{border-color:var(--accent)}
+button{padding:12px 24px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:opacity .2s}
+button:hover{opacity:.85}
+button:disabled{opacity:.5;cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px;margin-bottom:20px}
+.card h2{font-size:18px;margin-bottom:16px;color:var(--text)}
+.balance-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.balance-item{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:16px;text-align:center}
+.balance-item .label{font-size:12px;color:#8b949e;text-transform:uppercase;letter-spacing:.5px}
+.balance-item .value{font-size:24px;font-weight:700;margin-top:4px}
+.balance-item .value.green{color:var(--green)}
+.balance-item .value.red{color:var(--red)}
+.token-list{max-height:400px;overflow-y:auto}
+.token-row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)}
+.token-row:last-child{border-bottom:none}
+.token-info{display:flex;align-items:center;gap:12px}
+.token-icon{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--purple));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff}
+.token-name{font-weight:600}
+.token-symbol{font-size:12px;color:#8b949e}
+.token-balance{text-align:right}
+.token-amount{font-weight:600}
+.token-value{font-size:12px;color:#8b949e}
+.tx-list{max-height:500px;overflow-y:auto}
+.tx-row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)}
+.tx-row:last-child{border-bottom:none}
+.tx-type{font-size:12px;padding:2px 8px;border-radius:4px;font-weight:600}
+.tx-type.send{background:rgba(248,81,73,.2);color:var(--red)}
+.tx-type.receive{background:rgba(63,185,80,.2);color:var(--green)}
+.tx-type.swap{background:rgba(88,166,255,.2);color:var(--accent)}
+.tx-type.other{background:rgba(139,148,158,.2);color:#8b949e}
+.tx-amount{font-weight:600}
+.tx-amount.positive{color:var(--green)}
+.tx-amount.negative{color:var(--red)}
+.tx-time{font-size:12px;color:#8b949e}
+.loading{text-align:center;padding:40px;color:#8b949e}
+.error{background:rgba(248,81,73,.1);border:1px solid var(--red);color:var(--red);padding:16px;border-radius:8px;margin-bottom:20px}
+.tabs{display:flex;gap:4px;margin-bottom:20px}
+.tab{padding:8px 16px;background:var(--card);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:14px;color:#8b949e}
+.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tab-content{display:none}
+.tab-content.active{display:block}
+.refresh-btn{float:right;font-size:12px;padding:6px 12px}
+.savings-tip{background:rgba(63,185,80,.1);border:1px solid var(--green);border-radius:8px;padding:12px;margin-top:16px;font-size:13px}
+.savings-tip strong{color:var(--green)}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🔍 Solana Wallet Tracker</h1>
+    <p>Track any Solana wallet — balances, tokens, transaction history</p>
+  </header>
+
+  <div class="input-section">
+    <input type="text" id="walletInput" placeholder="Enter Solana wallet address (e.g., 4zMMC...)" spellcheck="false">
+    <button id="trackBtn" onclick="trackWallet()">Track</button>
+    <button class="refresh-btn" onclick="refreshData()" id="refreshBtn" disabled>↻ Refresh</button>
+  </div>
+
+  <div id="errorMsg"></div>
+  <div id="loadingMsg" class="loading" style="display:none">⏳ Loading wallet data...</div>
+
+  <div id="results" style="display:none">
+    <div class="card">
+      <h2>📊 Overview</h2>
+      <div class="balance-grid">
+        <div class="balance-item">
+          <div class="label">SOL Balance</div>
+          <div class="value" id="solBalance">—</div>
+        </div>
+        <div class="balance-item">
+          <div class="label">Est. Value (USD)</div>
+          <div class="value" id="usdValue">—</div>
+        </div>
+        <div class="balance-item">
+          <div class="label">Token Count</div>
+          <div class="value" id="tokenCount">—</div>
+        </div>
+        <div class="balance-item">
+          <div class="label">Transactions</div>
+          <div class="value" id="txCount">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('tokens')">🪙 Tokens</div>
+      <div class="tab" onclick="switchTab('transactions')">📜 Transactions</div>
+    </div>
+
+    <div id="tokensTab" class="tab-content active">
+      <div class="card">
+        <h2>Token Holdings</h2>
+        <div class="token-list" id="tokenList"></div>
+      </div>
+    </div>
+
+    <div id="transactionsTab" class="tab-content">
+      <div class="card">
+        <h2>Recent Transactions</h2>
+        <div class="tx-list" id="txList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const HELIUS_RPC = 'https://mainnet.helius-rpc.com/?api-key=bd1f962d-288a-4a4d-8349-18c00f564794';
+let currentWallet = '';
+let solPrice = 0;
+
+async function rpc(method, params) {
+  const res = await fetch(HELIUS_RPC, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.result;
+}
+
+async function getSolPrice() {
+  try {
+    const res = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd');
+    const data = await res.json();
+    return data.solana?.usd || 0;
+  } catch { return 0; }
+}
+
+async function trackWallet() {
+  const addr = document.getElementById('walletInput').value.trim();
+  if (!addr || addr.length < 32) {
+    showError('Please enter a valid Solana wallet address');
+    return;
+  }
+  currentWallet = addr;
+  document.getElementById('errorMsg').innerHTML = '';
+  document.getElementById('loadingMsg').style.display = 'block';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('trackBtn').disabled = true;
+
+  try {
+    solPrice = await getSolPrice();
+
+    // Get SOL balance
+    const balance = await rpc('getBalance', [addr]);
+    const solBal = balance.value / 1e9;
+
+    // Get token accounts
+    const tokens = await rpc('getTokenAccountsByOwner', [addr, { programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' }, { encoding: 'jsonParsed' }]);
+
+    // Get transaction signatures
+    const txSigs = await rpc('getSignaturesForAddress', [addr, { limit: 20 }]);
+
+    // Get token prices from Jupiter
+    const tokenList = [];
+    if (tokens.value && tokens.value.length > 0) {
+      for (const ta of tokens.value.slice(0, 50)) {
+        try {
+          const info = ta.account.data.parsed.info;
+          const mint = info.mint;
+          const amount = info.tokenAmount.uiAmount;
+          if (amount > 0) {
+            // Try to get token info from Jupiter
+            let symbol = mint.slice(0, 4).toUpperCase();
+            let name = 'Unknown';
+            let price = 0;
+            try {
+              const jupRes = await fetch(`https://token.jup.ag/strict`);
+              const jupTokens = await jupRes.json();
+              const found = jupTokens.find(t => t.address === mint);
+              if (found) {
+                symbol = found.symbol;
+                name = found.name;
+              }
+            } catch {}
+            tokenList.push({ mint, symbol, name, amount, price });
+          }
+        } catch {}
+      }
+    }
+
+    // Parse transactions
+    const txList = [];
+    if (txSigs && txSigs.length > 0) {
+      for (const sig of txSigs.slice(0, 20)) {
+        let type = 'other';
+        let amount = '';
+        if (sig.err) type = 'failed';
+        else if (sig.memo) type = 'memo';
+        
+        txList.push({
+          sig: sig.signature,
+          type,
+          amount,
+      time: sig.blockTime ? new Date(sig.blockTime * 1000).toLocaleString() : 'Unknown',
+          status: sig.err ? 'Failed' : 'Success'
+        });
+      }
+    }
+
+    // Render
+    document.getElementById('solBalance').textContent = solBal.toFixed(4) + ' SOL';
+    document.getElementById('solBalance').className = 'value' + (solBal > 0 ? ' green' : '');
+    document.getElementById('usdValue').textContent = '$' + (solBal * solPrice).toFixed(2);
+    document.getElementById('tokenCount').textContent = tokenList.length;
+    document.getElementById('txCount').textContent = txList.length;
+
+    // Token list
+    const tokenListEl = document.getElementById('tokenList');
+    if (tokenList.length === 0) {
+      tokenListEl.innerHTML = '<div class="loading">No tokens found</div>';
+    } else {
+      tokenListEl.innerHTML = tokenList.map(t => `
+        <div class="token-row">
+          <div class="token-info">
+            <div class="token-icon">${t.symbol.slice(0,2)}</div>
+            <div>
+              <div class="token-name">${t.name}</div>
+              <div class="token-symbol">${t.symbol}</div>
+            </div>
+          </div>
+          <div class="token-balance">
+            <div class="token-amount">${t.amount.toLocaleString(undefined, {maximumFractionDigits: 4})}</div>
+            <div class="token-value">${t.symbol}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // TX list
+    const txListEl = document.getElementById('txList');
+    txListEl.innerHTML = txList.map(t => `
+      <div class="tx-row">
+        <div>
+          <span class="tx-type ${t.type}">${t.type.toUpperCase()}</span>
+          <div class="tx-time">${t.time}</div>
+        </div>
+        <div class="tx-amount ${t.status === 'Failed' ? 'negative' : ''}">${t.status}</div>
+      </div>
+    `).join('');
+
+    document.getElementById('loadingMsg').style.display = 'none';
+    document.getElementById('results').style.display = 'block';
+    document.getElementById('refreshBtn').disabled = false;
+
+  } catch (e) {
+    showError('Error: ' + e.message);
+    document.getElementById('loadingMsg').style.display = 'none';
+  }
+  document.getElementById('trackBtn').disabled = false;
+}
+
+function refreshData() {
+  if (currentWallet) {
+    document.getElementById('walletInput').value = currentWallet;
+    trackWallet();
+  }
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById(tab + 'Tab').classList.add('active');
+}
+
+function showError(msg) {
+  document.getElementById('errorMsg').innerHTML = `<div class="error">❌ ${msg}</div>`;
+}
+
+// Allow Enter key
+document.getElementById('walletInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') trackWallet();
+});
+</script>
+</body>
+</html>
